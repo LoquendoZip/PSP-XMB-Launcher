@@ -31,27 +31,27 @@ class XmbView(
         XmbCategory("Usuario", "●", listOf(XmbItem("Perfil", "Perfil local", action = "configure"))),
         XmbCategory("Ajustes", "⚙", listOf(
             XmbItem("Ajustes del sistema", "Abrir configuración de Android", action = "settings"),
-            XmbItem("Configurar emuladores", "Asociar aplicaciones a consolas", action = "configure"),
+            XmbItem("Configurar emuladores", "Asociar aplicaciones a consolas", action = "emulators"),
             XmbItem("Apariencia", "Temas, fondos, sonidos y animaciones", action = "appearance")
         )),
         XmbCategory("Fotos", "▧", listOf(XmbItem("Galería", "Disponible próximamente", action = "configure"))),
         XmbCategory("Música", "♫", listOf(XmbItem("Reproductor de música", "Disponible próximamente", action = "configure"))),
         XmbCategory("Vídeo", "▶", listOf(XmbItem("Reproductor de vídeo", "Disponible próximamente", action = "configure"))),
         XmbCategory("Juego", "✚", listOf(
-            XmbItem("Game Boy", "GB · Emulador por asignar", action = "configure"),
-            XmbItem("Game Boy Color", "GBC · Emulador por asignar", action = "configure"),
-            XmbItem("Game Boy Advance", "GBA · Emulador por asignar", action = "configure"),
-            XmbItem("Nintendo Entertainment System", "NES · Emulador por asignar", action = "configure"),
-            XmbItem("Super Nintendo", "SNES · Emulador por asignar", action = "configure"),
-            XmbItem("Nintendo DS", "NDS · Emulador por asignar", action = "configure"),
-            XmbItem("Mega Drive", "Emulador por asignar", action = "configure"),
-            XmbItem("Arcade", "Emulador por asignar", action = "configure"),
-            XmbItem("Master System", "Emulador por asignar", action = "configure"),
-            XmbItem("Game Gear", "Emulador por asignar", action = "configure"),
-            XmbItem("PlayStation", "PS1 · Emulador por asignar", action = "configure"),
-            XmbItem("Nintendo 64", "Emulador por asignar", action = "configure"),
-            XmbItem("PlayStation Portable", "PSP · Emulador por asignar", action = "configure"),
-            XmbItem("Dreamcast", "Emulador por asignar", action = "configure")
+            XmbItem("Game Boy", "GB · Abrir emulador asignado", packageName = "gb", action = "launch_system"),
+            XmbItem("Game Boy Color", "GBC · Abrir emulador asignado", packageName = "gbc", action = "launch_system"),
+            XmbItem("Game Boy Advance", "GBA · Abrir emulador asignado", packageName = "gba", action = "launch_system"),
+            XmbItem("Nintendo Entertainment System", "NES · Abrir emulador asignado", packageName = "nes", action = "launch_system"),
+            XmbItem("Super Nintendo", "SNES · Abrir emulador asignado", packageName = "snes", action = "launch_system"),
+            XmbItem("Nintendo DS", "NDS · Abrir emulador asignado", packageName = "nds", action = "launch_system"),
+            XmbItem("Mega Drive", "Abrir emulador asignado", packageName = "megadrive", action = "launch_system"),
+            XmbItem("Arcade", "Abrir emulador asignado", packageName = "arcade", action = "launch_system"),
+            XmbItem("Master System", "Abrir emulador asignado", packageName = "mastersystem", action = "launch_system"),
+            XmbItem("Game Gear", "Abrir emulador asignado", packageName = "gamegear", action = "launch_system"),
+            XmbItem("PlayStation", "PS1 · Abrir emulador asignado", packageName = "ps1", action = "launch_system"),
+            XmbItem("Nintendo 64", "Abrir emulador asignado", packageName = "n64", action = "launch_system"),
+            XmbItem("PlayStation Portable", "PSP · Abrir emulador asignado", packageName = "psp", action = "launch_system"),
+            XmbItem("Dreamcast", "Abrir emulador asignado", packageName = "dreamcast", action = "launch_system")
         )),
         XmbCategory("Internet", "◎", listOf(XmbItem("Navegador", "Disponible próximamente", action = "configure")))
     )
