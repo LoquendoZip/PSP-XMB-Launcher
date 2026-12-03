@@ -21,6 +21,15 @@ class EmulatorManagerActivity : Activity() {
         "ps1" to "PlayStation", "n64" to "Nintendo 64",
         "psp" to "PlayStation Portable", "dreamcast" to "Dreamcast"
     )
+
+    // Paquetes conocidos: se consultan explícitamente para que Android permita verlos.
+    private val knownEmulators = linkedMapOf(
+        "DraStic" to "com.dsemu.drastic",
+        "Snes9x EX+" to "com.explusalpha.Snes9xPlus",
+        "Flycast" to "org.flycast.emulator",
+        "redream" to "io.recompiled.redream"
+    )
+
     private val prefs by lazy { getSharedPreferences("emulator_links", MODE_PRIVATE) }
     private lateinit var list: LinearLayout
 
@@ -82,12 +91,24 @@ class EmulatorManagerActivity : Activity() {
     }
 
     private fun getLaunchableApps(): List<Pair<String, String>> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            .mapNotNull { info ->
-                val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-                (info.loadLabel(packageManager)?.toString() ?: pkg) to pkg
-            }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+        val apps = linkedMapOf<String, String>()
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            .forEach { info ->
+                val pkg = info.activityInfo?.packageName ?: return@forEach
+                apps[pkg] = info.loadLabel(packageManager)?.toString() ?: pkg
+            }
+
+        knownEmulators.forEach { (fallbackName, pkg) ->
+            runCatching {
+                val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                if (packageManager.getLaunchIntentForPackage(pkg) != null) {
+                    apps[pkg] = packageManager.getApplicationLabel(appInfo).toString()
+                }
+            }
+        }
+        return apps.map { (pkg, label) -> label to pkg }
+            .sortedBy { it.first.lowercase() }
     }
 
     private fun appLabel(pkg: String): String? = runCatching {
