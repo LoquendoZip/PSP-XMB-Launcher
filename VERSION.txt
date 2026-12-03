@@ -1,0 +1,3 @@
+Lanzador XMB de PSP
+Versión: 0.3.0
+Estado: prototipo; no se declara compilación verificada.
