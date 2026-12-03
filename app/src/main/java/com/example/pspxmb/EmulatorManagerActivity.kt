@@ -5,9 +5,14 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -22,7 +27,6 @@ class EmulatorManagerActivity : Activity() {
         "psp" to "PlayStation Portable", "dreamcast" to "Dreamcast"
     )
 
-    // Paquetes conocidos: se consultan explícitamente para que Android permita verlos.
     private val knownEmulators = linkedMapOf(
         "DraStic" to "com.dsemu.drastic",
         "Snes9x EX+" to "com.explusalpha.Snes9xPlus",
@@ -79,15 +83,54 @@ class EmulatorManagerActivity : Activity() {
 
     private fun chooseApp(id: String, name: String) {
         val apps = getLaunchableApps()
-        val labels = mutableListOf("Sin asignar")
-        labels.addAll(apps.map { "${it.first} (${it.second})" })
-        AlertDialog.Builder(this).setTitle("Emulador para $name")
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which == 0) prefs.edit().remove(id).apply()
-                else prefs.edit().putString(id, apps[which - 1].second).apply()
-                refreshList()
-                Toast.makeText(this, "Configuración guardada.", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Cancelar", null).show()
+        val rows = mutableListOf<Pair<String, String?>>()
+        rows.add("Sin asignar" to null)
+        apps.forEach { rows.add("${it.first}  ·  ${it.second}" to it.second) }
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val search = EditText(this).apply {
+            hint = "Buscar emulador o aplicación..."
+            singleLine = true
+        }
+        val results = ListView(this)
+        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1,
+            rows.map { it.first })
+        results.adapter = adapter
+        panel.addView(search)
+        panel.addView(results, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(320)))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Emulador para $name")
+            .setView(panel)
+            .setNegativeButton("Cancelar", null)
+            .create()
+
+        results.setOnItemClickListener { _, _, position, _ ->
+            val selected = adapter.getItem(position) ?: return@setOnItemClickListener
+            val packageName = rows.firstOrNull { it.first == selected }?.second
+            if (packageName == null) prefs.edit().remove(id).apply()
+            else prefs.edit().putString(id, packageName).apply()
+            refreshList()
+            Toast.makeText(this, "Configuración guardada.", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val query = s?.toString()?.trim()?.lowercase().orEmpty()
+                adapter.clear()
+                adapter.addAll(rows.filter {
+                    it.first.lowercase().contains(query) ||
+                        (it.second?.lowercase()?.contains(query) == true)
+                }.map { it.first })
+                adapter.notifyDataSetChanged()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        dialog.show()
     }
 
     private fun getLaunchableApps(): List<Pair<String, String>> {
@@ -99,7 +142,7 @@ class EmulatorManagerActivity : Activity() {
                 apps[pkg] = info.loadLabel(packageManager)?.toString() ?: pkg
             }
 
-        knownEmulators.forEach { (fallbackName, pkg) ->
+        knownEmulators.values.forEach { pkg ->
             runCatching {
                 val appInfo = packageManager.getApplicationInfo(pkg, 0)
                 if (packageManager.getLaunchIntentForPackage(pkg) != null) {
