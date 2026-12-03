@@ -93,7 +93,7 @@ class EmulatorManagerActivity : Activity() {
         }
         val search = EditText(this).apply {
             hint = "Buscar emulador o aplicación..."
-            singleLine = true
+            setSingleLine(true)
         }
         val results = ListView(this)
         val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1,
