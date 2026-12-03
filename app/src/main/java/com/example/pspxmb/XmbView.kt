@@ -67,6 +67,14 @@ class XmbView(
     private var customBackground: Bitmap? = null
     private var staticBackground = false
 
+    private data class MenuLayout(
+        val top: Float,
+        val bottom: Float,
+        val rowHeight: Float,
+        val visibleCount: Int,
+        val firstIndex: Int
+    )
+
     fun setTheme(primary: Int, secondary: Int, text: Int, background: Bitmap?, staticBackground: Boolean) {
         this.primary = primary
         this.secondary = secondary
@@ -85,8 +93,9 @@ class XmbView(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
         drawBackground(canvas, w, h)
-        drawStatus(canvas, w)
+        drawStatus(canvas, w, h)
         drawCategories(canvas, w, h)
         drawItems(canvas, w, h)
         drawFooter(canvas, w, h)
@@ -129,63 +138,110 @@ class XmbView(
         c.drawPath(wave2, paint)
     }
 
-    private fun drawStatus(c: Canvas, w: Float) {
+    private fun drawStatus(c: Canvas, w: Float, h: Float) {
         paint.color = textColor
-        paint.textSize = dp(13f)
+        paint.textSize = dp(if (h < dp(430f)) 10f else 12f)
         paint.textAlign = Paint.Align.RIGHT
-        c.drawText("LANZADOR XMB  •  ANDROID", w-dp(18f), dp(27f), paint)
+        c.drawText("LANZADOR XMB  •  ANDROID", w-dp(14f), dp(22f), paint)
     }
 
     private fun drawCategories(c: Canvas, w: Float, h: Float) {
-        val startY = h*.22f
-        val gap = w/7.2f
+        val compact = h < dp(430f)
+        val startY = if (compact) h*.19f else h*.22f
+        val gap = w/5.2f
         val centerX = w*.5f
-        for (offset in -3..3) {
+        for (offset in -2..2) {
             val idx = categoryIndex + offset
             if (idx !in categories.indices) continue
             val x = centerX + offset*gap
             val selected = offset == 0
             paint.textAlign = Paint.Align.CENTER
             paint.color = if (selected) textColor else 0x99D9EEFF.toInt()
-            paint.textSize = if (selected) dp(37f) else dp(28f)
+            paint.textSize = dp(if (selected) if (compact) 29f else 35f else if (compact) 23f else 27f)
             c.drawText(categories[idx].symbol, x, startY, paint)
-            paint.textSize = if (selected) dp(13f) else dp(11f)
-            c.drawText(categories[idx].title, x, startY+dp(24f), paint)
+            paint.textSize = dp(if (selected) 12f else 10f)
+            drawCenteredEllipsized(c, categories[idx].title, x, startY+dp(21f), gap*.88f, paint)
         }
+    }
+
+    private fun menuLayout(h: Float, itemCount: Int): MenuLayout {
+        val compact = h < dp(430f)
+        val top = if (compact) h*.34f else h*.39f
+        val bottom = if (compact) h-dp(48f) else h-dp(58f)
+        val available = max(dp(1f), bottom-top)
+        val preferredRow = dp(if (compact) 43f else 51f)
+        val visible = min(itemCount.coerceAtLeast(1), max(1, (available/preferredRow).toInt()))
+        val rowHeight = min(preferredRow, available/visible)
+        val first = (itemIndex-visible/2).coerceIn(0, max(0, itemCount-visible))
+        return MenuLayout(top, bottom, rowHeight, visible, first)
     }
 
     private fun drawItems(c: Canvas, w: Float, h: Float) {
         val items = categories[categoryIndex].items
-        val top = h*.40f
-        val visible = 5
-        val first = (itemIndex-2).coerceIn(0, max(0, items.size-visible))
-        val end = min(items.size, first+visible)
-        for (i in first until end) {
-            val y = top+(i-first)*dp(53f)
+        if (items.isEmpty()) return
+        val layout = menuLayout(h, items.size)
+        val compact = h < dp(430f)
+        for (i in layout.firstIndex until min(items.size, layout.firstIndex+layout.visibleCount)) {
+            val row = i-layout.firstIndex
+            val centerY = layout.top + row*layout.rowHeight + layout.rowHeight*.5f
             val selected = i == itemIndex
             if (selected) {
                 paint.color = 0x44D8F2FF
-                c.drawRoundRect(dp(20f), y-dp(31f), w*.78f, y+dp(12f), dp(9f), dp(9f), paint)
+                c.drawRoundRect(dp(14f), centerY-layout.rowHeight*.43f, w-dp(14f),
+                    centerY+layout.rowHeight*.43f, dp(9f), dp(9f), paint)
             }
             paint.textAlign = Paint.Align.LEFT
             paint.color = if (selected) textColor else 0xCBE4F7FF.toInt()
-            paint.textSize = if (selected) dp(20f) else dp(17f)
-            c.drawText(items[i].title, dp(34f), y, paint)
-            if (selected && items[i].subtitle.isNotBlank()) {
+            paint.textSize = dp(if (selected) if (compact) 16f else 19f else if (compact) 14f else 16f)
+            val left = dp(27f)
+            val maxTextWidth = w-dp(48f)
+            val titleY = if (selected && items[i].subtitle.isNotBlank() && layout.rowHeight >= dp(38f))
+                centerY-dp(if (compact) 3f else 5f) else centerY+paint.textSize*.34f
+            drawEllipsized(c, items[i].title, left, titleY, maxTextWidth, paint)
+
+            if (selected && items[i].subtitle.isNotBlank() && layout.rowHeight >= dp(38f)) {
                 paint.color = 0xD5EAF8FF.toInt()
-                paint.textSize = dp(11f)
-                c.drawText(items[i].subtitle, dp(35f), y+dp(18f), paint)
+                paint.textSize = dp(if (compact) 9f else 10f)
+                drawEllipsized(c, items[i].subtitle, left+dp(1f),
+                    centerY+dp(if (compact) 12f else 15f), maxTextWidth, paint)
             }
+        }
+
+        if (items.size > layout.visibleCount) {
+            paint.color = 0x99FFFFFF.toInt()
+            paint.textAlign = Paint.Align.RIGHT
+            paint.textSize = dp(10f)
+            c.drawText("${itemIndex+1} / ${items.size}", w-dp(20f), layout.bottom+dp(15f), paint)
         }
     }
 
     private fun drawFooter(c: Canvas, w: Float, h: Float) {
         paint.textAlign = Paint.Align.LEFT
         paint.color = textColor
-        paint.textSize = dp(11f)
-        c.drawText("← → Categorías     ↑ ↓ Mover     ● Abrir", dp(18f), h-dp(22f), paint)
+        paint.textSize = dp(if (h < dp(430f)) 9f else 10f)
+        c.drawText("← → Categorías   ↑ ↓ Mover   ● Abrir", dp(14f), h-dp(16f), paint)
         paint.textAlign = Paint.Align.RIGHT
-        c.drawText("${categoryIndex+1}/${categories.size}", w-dp(18f), h-dp(22f), paint)
+        c.drawText("${categoryIndex+1}/${categories.size}", w-dp(14f), h-dp(16f), paint)
+    }
+
+    private fun drawEllipsized(c: Canvas, value: String, x: Float, y: Float, maxWidth: Float, targetPaint: Paint) {
+        if (targetPaint.measureText(value) <= maxWidth) {
+            c.drawText(value, x, y, targetPaint)
+            return
+        }
+        val suffix = "…"
+        val available = max(0f, maxWidth-targetPaint.measureText(suffix))
+        val count = targetPaint.breakText(value, true, available, null)
+        c.drawText(value.substring(0, count).trimEnd()+suffix, x, y, targetPaint)
+    }
+
+    private fun drawCenteredEllipsized(c: Canvas, value: String, centerX: Float, y: Float, maxWidth: Float, targetPaint: Paint) {
+        val suffix = "…"
+        val shown = if (targetPaint.measureText(value) <= maxWidth) value else {
+            val count = targetPaint.breakText(value, true, max(0f, maxWidth-targetPaint.measureText(suffix)), null)
+            value.substring(0, count).trimEnd()+suffix
+        }
+        c.drawText(shown, centerX, y, targetPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -194,8 +250,8 @@ class XmbView(
             MotionEvent.ACTION_UP -> {
                 val dx=event.x-downX
                 val dy=event.y-downY
-                if (abs(dx)>dp(45f) && abs(dx)>abs(dy)) moveCategory(if(dx<0) 1 else -1)
-                else if (abs(dy)>dp(35f)) moveItem(if(dy<0) 1 else -1)
+                if (abs(dx)>dp(40f) && abs(dx)>abs(dy)) moveCategory(if(dx<0) 1 else -1)
+                else if (abs(dy)>dp(30f)) moveItem(if(dy<0) 1 else -1)
                 else handleTap(event.x,event.y)
                 performClick()
                 return true
@@ -206,24 +262,29 @@ class XmbView(
 
     private fun handleTap(x: Float,y: Float) {
         val h=height.toFloat()
-        if(y<h*.32f) {
-            val gap=width/7.2f
+        if(y<h*.31f) {
+            val gap=width/5.2f
             moveCategory(((x-width*.5f)/gap).toInt())
-        } else if(y<h*.88f) {
+        } else {
             val items=categories[categoryIndex].items
-            val relative=((y-h*.40f)/dp(53f)).toInt()
-            val first=(itemIndex-2).coerceIn(0,max(0,items.size-5))
-            itemIndex=(first+relative).coerceIn(0,items.lastIndex)
-            onItemSelected(items[itemIndex])
+            val layout=menuLayout(h, items.size)
+            if (y >= layout.top && y <= layout.bottom) {
+                val row=((y-layout.top)/layout.rowHeight).toInt().coerceIn(0, layout.visibleCount-1)
+                itemIndex=(layout.firstIndex+row).coerceIn(0,items.lastIndex)
+                invalidate()
+                onItemSelected(items[itemIndex])
+            }
         }
-        invalidate()
     }
 
     override fun performClick(): Boolean { super.performClick(); return true }
+
     private fun moveCategory(delta:Int) {
         categoryIndex=(categoryIndex+delta).coerceIn(0,categories.lastIndex)
-        itemIndex=0; invalidate()
+        itemIndex=0
+        invalidate()
     }
+
     private fun moveItem(delta:Int) {
         itemIndex=(itemIndex+delta).coerceIn(0,categories[categoryIndex].items.lastIndex)
         invalidate()
