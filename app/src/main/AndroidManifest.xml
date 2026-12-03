@@ -9,6 +9,10 @@
             android:exported="false"
             android:label="Administrador de temas" />
         <activity
+            android:name=".EmulatorManagerActivity"
+            android:exported="false"
+            android:label="Administrador de emuladores" />
+        <activity
             android:name=".AppearanceSettingsActivity"
             android:exported="false"
             android:label="Personalización" />
