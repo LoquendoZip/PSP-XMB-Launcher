@@ -25,9 +25,9 @@ class GameLibraryActivity : Activity() {
         "nes" to setOf("nes", "unf", "unif"), "snes" to setOf("sfc", "smc"),
         "nds" to setOf("nds", "dsi"), "megadrive" to setOf("md", "gen", "smd"),
         "arcade" to setOf("zip"), "mastersystem" to setOf("sms"), "gamegear" to setOf("gg"),
-        "ps1" to setOf("cue", "chd", "pbp", "img", "mdf"),
-        "n64" to setOf("z64", "n64", "v64"), "psp" to setOf("iso", "cso", "pbp"),
-        "dreamcast" to setOf("cdi", "gdi", "chd")
+        "ps1" to setOf("cue", "img", "mdf"),
+        "n64" to setOf("z64", "n64", "v64"), "psp" to setOf("iso", "cso"),
+        "dreamcast" to setOf("cdi", "gdi")
     )
 
     private val prefs by lazy { getSharedPreferences("game_library", MODE_PRIVATE) }
