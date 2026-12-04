@@ -5,13 +5,26 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.documentfile.provider.DocumentFile
+import java.util.ArrayDeque
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 class GameLibraryActivity : Activity() {
     private data class Game(val title: String, val systemId: String, val systemName: String, val uri: Uri)
+    private data class ScanResult(
+        val games: List<Game>,
+        val visitedEntries: Int,
+        val unreadableFolders: Int,
+        val limitReached: Boolean
+    )
 
     private val systems = linkedMapOf(
         "gb" to "Game Boy", "gbc" to "Game Boy Color", "gba" to "Game Boy Advance",
@@ -20,6 +33,7 @@ class GameLibraryActivity : Activity() {
         "gamegear" to "Game Gear", "ps1" to "PlayStation", "n64" to "Nintendo 64",
         "psp" to "PlayStation Portable", "dreamcast" to "Dreamcast"
     )
+
     private val extensions = mapOf(
         "gb" to setOf("gb"), "gbc" to setOf("gbc"), "gba" to setOf("gba", "agb"),
         "nes" to setOf("nes", "unf", "unif"), "snes" to setOf("sfc", "smc"),
@@ -31,13 +45,22 @@ class GameLibraryActivity : Activity() {
     )
 
     private val prefs by lazy { getSharedPreferences("game_library", MODE_PRIVATE) }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scanExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private var scanTask: Future<*>? = null
+    private var scanGeneration = 0
+
     private lateinit var folderLabel: TextView
     private lateinit var countLabel: TextView
     private lateinit var systemSpinner: Spinner
     private lateinit var searchField: EditText
     private lateinit var gameList: ListView
     private lateinit var emptyLabel: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var chooseButton: Button
+    private lateinit var rescanButton: Button
     private lateinit var adapter: ArrayAdapter<String>
+
     private var allGames: List<Game> = emptyList()
     private var visibleGames: List<Game> = emptyList()
 
@@ -58,6 +81,7 @@ class GameLibraryActivity : Activity() {
             textSize = 23f
             setTextColor(0xFFFFFFFF.toInt())
         })
+
         folderLabel = TextView(this).apply {
             text = "Carpeta: todavía no seleccionada"
             textSize = 13f
@@ -67,21 +91,33 @@ class GameLibraryActivity : Activity() {
         root.addView(folderLabel)
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(Button(this).apply {
+        chooseButton = Button(this).apply {
             text = "Elegir carpeta"
             isAllCaps = false
             setOnClickListener { chooseFolder() }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        buttons.addView(Button(this).apply {
+        }
+        buttons.addView(chooseButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        rescanButton = Button(this).apply {
             text = "Volver a buscar"
             isAllCaps = false
             setOnClickListener { scanSavedFolder() }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        buttons.addView(rescanButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(buttons)
 
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+        }
+        root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
+
         systemSpinner = Spinner(this)
-        systemSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("Todas las consolas") + systems.values.toList())
+        systemSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("Todas las consolas") + systems.values.toList()
+        )
         systemSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -98,7 +134,9 @@ class GameLibraryActivity : Activity() {
         }
         searchField.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateVisibleGames() }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                updateVisibleGames()
+            }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
         root.addView(searchField)
@@ -109,7 +147,8 @@ class GameLibraryActivity : Activity() {
             setPadding(0, dp(4), 0, dp(6))
         }
         root.addView(countLabel)
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
+
+        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf<String>())
         gameList = ListView(this).apply {
             adapter = this@GameLibraryActivity.adapter
             setOnItemClickListener { _, _, position, _ ->
@@ -117,6 +156,7 @@ class GameLibraryActivity : Activity() {
             }
         }
         root.addView(gameList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
         emptyLabel = TextView(this).apply {
             text = "No hay juegos detectados. Selecciona una carpeta que contenga tus ROM."
             textSize = 14f
@@ -125,6 +165,7 @@ class GameLibraryActivity : Activity() {
             setPadding(dp(8), dp(18), dp(8), dp(18))
         }
         root.addView(emptyLabel)
+
         root.addView(Button(this).apply {
             text = "Volver al XMB"
             isAllCaps = false
@@ -147,12 +188,18 @@ class GameLibraryActivity : Activity() {
         if (requestCode != REQUEST_FOLDER || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         val readFlag = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if (readFlag == 0) {
+            Toast.makeText(this, "Android no concedió permiso de lectura para esa carpeta.", Toast.LENGTH_LONG).show()
+            return
+        }
         try {
             contentResolver.takePersistableUriPermission(uri, readFlag)
             prefs.edit().putString(KEY_TREE_URI, uri.toString()).apply()
             scanSavedFolder()
         } catch (_: SecurityException) {
             Toast.makeText(this, "Android no permitió conservar el acceso a esa carpeta.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "No se pudo guardar el acceso a esa carpeta.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -160,7 +207,9 @@ class GameLibraryActivity : Activity() {
         if (prefs.getString(KEY_TREE_URI, null).isNullOrBlank()) {
             folderLabel.text = "Carpeta: todavía no seleccionada"
             updateVisibleGames()
-        } else scanSavedFolder()
+        } else {
+            scanSavedFolder()
+        }
     }
 
     private fun scanSavedFolder() {
@@ -169,45 +218,136 @@ class GameLibraryActivity : Activity() {
             Toast.makeText(this, "Primero selecciona tu carpeta ROMs.", Toast.LENGTH_SHORT).show()
             return
         }
-        val root = DocumentFile.fromTreeUri(this, Uri.parse(saved))
-        if (root == null || !root.isDirectory || !root.canRead()) {
-            folderLabel.text = "Carpeta: acceso no disponible"
-            Toast.makeText(this, "No se pudo leer la carpeta. Selecciónala de nuevo.", Toast.LENGTH_LONG).show()
+
+        val treeUri = runCatching { Uri.parse(saved) }.getOrNull()
+        if (treeUri == null) {
+            showFolderError("La ubicación guardada no es válida. Selecciona la carpeta otra vez.")
             return
         }
-        folderLabel.text = "Carpeta: ${root.name ?: "ROMs"}"
-        val found = mutableListOf<Game>()
-        scanDirectory(root, 0, found)
-        allGames = found.sortedWith(compareBy<Game> { it.systemName }.thenBy { it.title.lowercase() })
-        updateVisibleGames()
-        Toast.makeText(this, "Búsqueda terminada: ${allGames.size} juegos detectados.", Toast.LENGTH_SHORT).show()
-    }
 
-    private fun scanDirectory(directory: DocumentFile, depth: Int, output: MutableList<Game>) {
-        if (depth > MAX_DEPTH || output.size >= MAX_GAMES) return
-        val children = runCatching { directory.listFiles() }.getOrElse { emptyArray() }
-        for (child in children) {
-            if (output.size >= MAX_GAMES) break
-            val name = child.name ?: continue
-            if (name.startsWith(".")) continue
-            if (child.isDirectory) scanDirectory(child, depth + 1, output)
-            else if (child.isFile) {
-                val extension = name.substringAfterLast('.', "").lowercase()
-                val systemId = extensions.entries.firstOrNull { extension in it.value }?.key ?: continue
-                output.add(Game(name.substringBeforeLast('.', name), systemId,
-                    systems[systemId] ?: systemId, child.uri))
+        scanTask?.cancel(true)
+        val generation = ++scanGeneration
+        progressBar.visibility = View.VISIBLE
+        chooseButton.isEnabled = false
+        rescanButton.isEnabled = false
+        folderLabel.text = "Carpeta: preparando búsqueda..."
+        countLabel.text = "Analizando archivos en segundo plano..."
+        emptyLabel.visibility = View.GONE
+
+        scanTask = scanExecutor.submit {
+            val root = runCatching { DocumentFile.fromTreeUri(this, treeUri) }.getOrNull()
+            if (root == null || !safeIsDirectory(root) || !safeCanRead(root)) {
+                mainHandler.post {
+                    if (generation == scanGeneration && !isFinishing) {
+                        finishScanUi()
+                        showFolderError("No se pudo acceder a esa carpeta. Comprueba el permiso y selecciónala de nuevo.")
+                    }
+                }
+                return@submit
+            }
+
+            val folderName = runCatching { root.name }.getOrNull() ?: "ROMs"
+            val result = scanTree(root)
+
+            mainHandler.post {
+                if (generation != scanGeneration || isFinishing || isDestroyed) return@post
+                allGames = result.games.sortedWith(
+                    compareBy<Game> { it.systemName }.thenBy { it.title.lowercase(Locale.ROOT) }
+                )
+                folderLabel.text = "Carpeta: $folderName"
+                finishScanUi()
+                updateVisibleGames()
+
+                val summary = buildString {
+                    append("Búsqueda terminada: ")
+                    append(allGames.size)
+                    append(" juegos detectados.")
+                    if (result.limitReached) append(" Se alcanzó el límite de seguridad.")
+                    if (result.unreadableFolders > 0) append(" Carpetas sin acceso: ${result.unreadableFolders}.")
+                }
+                Toast.makeText(this, summary, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun scanTree(root: DocumentFile): ScanResult {
+        val games = mutableListOf<Game>()
+        val pending = ArrayDeque<Pair<DocumentFile, Int>>()
+        pending.add(root to 0)
+        var visited = 0
+        var unreadable = 0
+
+        while (pending.isNotEmpty() && visited < MAX_ENTRIES && games.size < MAX_GAMES) {
+            if (Thread.currentThread().isInterrupted) break
+            val (directory, depth) = pending.removeLast()
+            val children = try {
+                directory.listFiles()
+            } catch (_: Exception) {
+                unreadable++
+                continue
+            }
+
+            for (child in children) {
+                if (Thread.currentThread().isInterrupted) break
+                visited++
+                if (visited >= MAX_ENTRIES || games.size >= MAX_GAMES) break
+
+                val name = runCatching { child.name }.getOrNull() ?: continue
+                if (name.startsWith(".")) continue
+
+                when {
+                    safeIsDirectory(child) -> {
+                        if (depth < MAX_DEPTH) pending.add(child to depth + 1)
+                    }
+                    safeIsFile(child) -> {
+                        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val systemId = extensions.entries.firstOrNull { extension in it.value }?.key ?: continue
+                        games.add(
+                            Game(
+                                name.substringBeforeLast('.', name),
+                                systemId,
+                                systems[systemId] ?: systemId,
+                                child.uri
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val limitReached = visited >= MAX_ENTRIES || games.size >= MAX_GAMES || pending.isNotEmpty()
+        return ScanResult(games, visited, unreadable, limitReached)
+    }
+
+    private fun safeIsDirectory(file: DocumentFile): Boolean =
+        runCatching { file.isDirectory }.getOrDefault(false)
+
+    private fun safeIsFile(file: DocumentFile): Boolean =
+        runCatching { file.isFile }.getOrDefault(false)
+
+    private fun safeCanRead(file: DocumentFile): Boolean =
+        runCatching { file.canRead() }.getOrDefault(false)
+
+    private fun finishScanUi() {
+        progressBar.visibility = View.GONE
+        chooseButton.isEnabled = true
+        rescanButton.isEnabled = true
+    }
+
+    private fun showFolderError(message: String) {
+        folderLabel.text = "Carpeta: acceso no disponible"
+        countLabel.text = "No se pudo analizar la carpeta."
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun updateVisibleGames() {
         if (!::adapter.isInitialized) return
         val selectedSystem = systemSpinner.selectedItemPosition.takeIf { it > 0 }
             ?.let { systems.keys.elementAtOrNull(it - 1) }
-        val query = searchField.text.toString().trim().lowercase()
+        val query = searchField.text.toString().trim().lowercase(Locale.ROOT)
         visibleGames = allGames.filter { game ->
             (selectedSystem == null || game.systemId == selectedSystem) &&
-                (query.isBlank() || game.title.lowercase().contains(query))
+                (query.isBlank() || game.title.lowercase(Locale.ROOT).contains(query))
         }
         adapter.clear()
         adapter.addAll(visibleGames.map { "${it.title}  ·  ${it.systemName}" })
@@ -217,14 +357,22 @@ class GameLibraryActivity : Activity() {
     }
 
     private fun showGameInfo(game: Game) {
-        val assigned = getSharedPreferences("emulator_links", MODE_PRIVATE).getString(game.systemId, null)
+        val assigned = getSharedPreferences("emulator_links", MODE_PRIVATE)
+            .getString(game.systemId, null)
         val message = if (assigned.isNullOrBlank()) {
-            "Sistema: ${game.systemName}\\nNo hay emulador asignado todavía."
+            "Sistema: ${game.systemName}\nNo hay emulador asignado todavía."
         } else {
-            "Sistema: ${game.systemName}\\nEmulador asignado: ${assigned}\\n\\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador."
+            "Sistema: ${game.systemName}\nEmulador asignado: $assigned\n\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador."
         }
         AlertDialog.Builder(this).setTitle(game.title).setMessage(message)
             .setPositiveButton("Entendido", null).show()
+    }
+
+    override fun onDestroy() {
+        scanGeneration++
+        scanTask?.cancel(true)
+        scanExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -232,7 +380,8 @@ class GameLibraryActivity : Activity() {
     companion object {
         private const val REQUEST_FOLDER = 4201
         private const val KEY_TREE_URI = "rom_tree_uri"
-        private const val MAX_DEPTH = 12
+        private const val MAX_DEPTH = 10
+        private const val MAX_ENTRIES = 20000
         private const val MAX_GAMES = 3000
     }
 }
