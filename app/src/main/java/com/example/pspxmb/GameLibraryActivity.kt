@@ -175,12 +175,12 @@ class GameLibraryActivity : Activity() {
             Toast.makeText(this, "No se pudo leer la carpeta. Selecciónala de nuevo.", Toast.LENGTH_LONG).show()
             return
         }
-        folderLabel.text = "Carpeta: §{root.name ?: "ROMs"}"
+        folderLabel.text = "Carpeta: ${root.name ?: "ROMs"}"
         val found = mutableListOf<Game>()
         scanDirectory(root, 0, found)
         allGames = found.sortedWith(compareBy<Game> { it.systemName }.thenBy { it.title.lowercase() })
         updateVisibleGames()
-        Toast.makeText(this, "Búsqueda terminada: §{allGames.size} juegos detectados.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Búsqueda terminada: ${allGames.size} juegos detectados.", Toast.LENGTH_SHORT).show()
     }
 
     private fun scanDirectory(directory: DocumentFile, depth: Int, output: MutableList<Game>) {
@@ -210,8 +210,8 @@ class GameLibraryActivity : Activity() {
                 (query.isBlank() || game.title.lowercase().contains(query))
         }
         adapter.clear()
-        adapter.addAll(visibleGames.map { "§{it.title}  ·  §{it.systemName}" })
-        countLabel.text = "§{visibleGames.size} de §{allGames.size} juegos"
+        adapter.addAll(visibleGames.map { "${it.title}  ·  ${it.systemName}" })
+        countLabel.text = "${visibleGames.size} de ${allGames.size} juegos"
         emptyLabel.visibility = if (visibleGames.isEmpty()) View.VISIBLE else View.GONE
         gameList.visibility = if (visibleGames.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -219,9 +219,9 @@ class GameLibraryActivity : Activity() {
     private fun showGameInfo(game: Game) {
         val assigned = getSharedPreferences("emulator_links", MODE_PRIVATE).getString(game.systemId, null)
         val message = if (assigned.isNullOrBlank()) {
-            "Sistema: §{game.systemName}\\nNo hay emulador asignado todavía."
+            "Sistema: ${game.systemName}\\nNo hay emulador asignado todavía."
         } else {
-            "Sistema: §{game.systemName}\\nEmulador asignado: §{assigned}\\n\\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador."
+            "Sistema: ${game.systemName}\\nEmulador asignado: ${assigned}\\n\\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador."
         }
         AlertDialog.Builder(this).setTitle(game.title).setMessage(message)
             .setPositiveButton("Entendido", null).show()
