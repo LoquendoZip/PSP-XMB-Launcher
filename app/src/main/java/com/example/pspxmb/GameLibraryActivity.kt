@@ -272,14 +272,15 @@ class GameLibraryActivity : Activity() {
 
     private fun scanTree(root: DocumentFile): ScanResult {
         val games = mutableListOf<Game>()
-        val pending = ArrayDeque<Pair<DocumentFile, Int>>()
-        pending.add(root to 0)
+        // El sistema se hereda desde la carpeta reconocida más cercana.
+        val pending = ArrayDeque<Triple<DocumentFile, Int, String?>>()
+        pending.add(Triple(root, 0, systemFromFolderName(runCatching { root.name }.getOrNull())))
         var visited = 0
         var unreadable = 0
 
         while (pending.isNotEmpty() && visited < MAX_ENTRIES && games.size < MAX_GAMES) {
             if (Thread.currentThread().isInterrupted) break
-            val (directory, depth) = pending.removeLast()
+            val (directory, depth, inheritedSystem) = pending.removeLast()
             val children = try {
                 directory.listFiles()
             } catch (_: Exception) {
@@ -297,11 +298,19 @@ class GameLibraryActivity : Activity() {
 
                 when {
                     safeIsDirectory(child) -> {
-                        if (depth < MAX_DEPTH) pending.add(child to depth + 1)
+                        if (depth < MAX_DEPTH) {
+                            val folderSystem = systemFromFolderName(name) ?: inheritedSystem
+                            pending.add(Triple(child, depth + 1, folderSystem))
+                        }
                     }
                     safeIsFile(child) -> {
                         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                        val systemId = extensions.entries.firstOrNull { extension in it.value }?.key ?: continue
+                        // Una carpeta reconocida manda; la extensión valida que el archivo corresponda.
+                        val systemId = if (inheritedSystem != null) {
+                            inheritedSystem.takeIf { extension in extensions[it].orEmpty() }
+                        } else {
+                            extensions.entries.firstOrNull { extension in it.value }?.key
+                        } ?: continue
                         games.add(
                             Game(
                                 name.substringBeforeLast('.', name),
@@ -317,6 +326,31 @@ class GameLibraryActivity : Activity() {
 
         val limitReached = visited >= MAX_ENTRIES || games.size >= MAX_GAMES || pending.isNotEmpty()
         return ScanResult(games, visited, unreadable, limitReached)
+    }
+
+    private fun systemFromFolderName(folderName: String?): String? {
+        val normalized = folderName
+            ?.lowercase(Locale.ROOT)
+            ?.filter { it.isLetterOrDigit() }
+            ?: return null
+
+        return when (normalized) {
+            "gb", "gameboy" -> "gb"
+            "gbc", "gameboycolor" -> "gbc"
+            "gba", "gameboyadvance" -> "gba"
+            "nes", "famicom" -> "nes"
+            "snes", "supernintendo", "superfamicom" -> "snes"
+            "nds", "ds", "nintendods" -> "nds"
+            "megadrive", "genesis", "segagenesis" -> "megadrive"
+            "arcade", "mame", "fbneo", "finalburnneo" -> "arcade"
+            "mastersystem", "sega8bit" -> "mastersystem"
+            "gamegear", "segagamegear" -> "gamegear"
+            "ps1", "psx", "playstation", "playstation1" -> "ps1"
+            "n64", "nintendo64" -> "n64"
+            "psp", "playstationportable", "sonypsp" -> "psp"
+            "dreamcast", "segadreamcast" -> "dreamcast"
+            else -> null
+        }
     }
 
     private fun safeIsDirectory(file: DocumentFile): Boolean =
