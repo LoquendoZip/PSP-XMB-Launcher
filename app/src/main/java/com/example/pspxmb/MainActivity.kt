@@ -43,6 +43,7 @@ class MainActivity : Activity() {
             "settings" -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
             "appearance" -> startActivity(Intent(this, ThemeManagerActivity::class.java))
             "emulators" -> startActivity(Intent(this, EmulatorManagerActivity::class.java))
+            "library" -> startActivity(Intent(this, GameLibraryActivity::class.java))
             "launch_system" -> launchConsole(item)
             "themes" -> startActivity(Intent(this, ThemeManagerActivity::class.java))
             "background" -> showBackgroundMenu()
