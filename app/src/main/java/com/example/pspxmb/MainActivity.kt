@@ -42,6 +42,9 @@ class MainActivity : Activity() {
         when (item.action) {
             "settings" -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
             "appearance" -> startActivity(Intent(this, ThemeManagerActivity::class.java))
+            "emulators" -> startActivity(Intent(this, EmulatorManagerActivity::class.java))
+            "library" -> startActivity(Intent(this, GameLibraryActivity::class.java))
+            "launch_system" -> launchConsole(item)
             "themes" -> startActivity(Intent(this, ThemeManagerActivity::class.java))
             "background" -> showBackgroundMenu()
             "sounds" -> showSoundMenu()
@@ -59,6 +62,20 @@ class MainActivity : Activity() {
                 } else toast("${item.title}: estará disponible próximamente.")
             }
         }
+    }
+
+    private fun launchConsole(item: XmbItem) {
+        val id = item.packageName ?: return
+        val pkg = getSharedPreferences("emulator_links", MODE_PRIVATE).getString(id, null)
+        if (pkg.isNullOrBlank()) {
+            toast("Configura primero el emulador de ${item.title}.")
+            startActivity(Intent(this, EmulatorManagerActivity::class.java))
+            return
+        }
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch != null) runCatching { startActivity(launch) }
+            .onFailure { toast("No se pudo abrir el emulador seleccionado.") }
+        else toast("La aplicación asignada ya no está disponible. Vuelve a configurarla.")
     }
 
     private fun showAppearanceMenu() {
