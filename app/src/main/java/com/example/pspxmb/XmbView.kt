@@ -38,6 +38,7 @@ class XmbView(
         XmbCategory("Música", "♫", listOf(XmbItem("Reproductor de música", "Disponible próximamente", action = "configure"))),
         XmbCategory("Vídeo", "▶", listOf(XmbItem("Reproductor de vídeo", "Disponible próximamente", action = "configure"))),
         XmbCategory("Juego", "✚", listOf(
+            XmbItem("Biblioteca de juegos", "Detectar y organizar ROM desde una carpeta", action = "library"),
             XmbItem("Game Boy", "GB · Abrir emulador asignado", packageName = "gb", action = "launch_system"),
             XmbItem("Game Boy Color", "GBC · Abrir emulador asignado", packageName = "gbc", action = "launch_system"),
             XmbItem("Game Boy Advance", "GBA · Abrir emulador asignado", packageName = "gba", action = "launch_system"),
