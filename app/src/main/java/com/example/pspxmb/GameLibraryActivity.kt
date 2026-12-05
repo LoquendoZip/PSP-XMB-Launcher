@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.AtomicFile
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -15,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.ArrayDeque
 import java.util.Locale
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -132,6 +134,7 @@ class GameLibraryActivity : Activity() {
         systemSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                prefs.edit().putInt(KEY_LAST_SYSTEM, position).apply()
                 updateVisibleGames()
             }
         }
@@ -146,6 +149,7 @@ class GameLibraryActivity : Activity() {
         searchField.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                prefs.edit().putString(KEY_LAST_SEARCH, s?.toString().orEmpty()).apply()
                 updateVisibleGames()
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
@@ -183,6 +187,10 @@ class GameLibraryActivity : Activity() {
             setOnClickListener { finish() }
         })
         setContentView(root)
+        // Restaura la vista anterior sin esperar al análisis de las carpetas.
+        val lastSystem = prefs.getInt(KEY_LAST_SYSTEM, 0).coerceIn(0, systems.size)
+        systemSpinner.setSelection(lastSystem, false)
+        searchField.setText(prefs.getString(KEY_LAST_SEARCH, "").orEmpty())
     }
 
     private fun chooseFolder() {
@@ -349,17 +357,22 @@ class GameLibraryActivity : Activity() {
 
     private fun loadCachedIndex(rootSignature: String) {
         runCatching {
-            val cached = openFileInput(CACHE_FILE).bufferedReader().use { it.readText() }
+            val atomic = AtomicFile(File(filesDir, CACHE_FILE))
+            val cached = atomic.openRead().bufferedReader().use { it.readText() }
             val root = JSONObject(cached)
+            if (root.optInt("version", 1) != CACHE_VERSION) return
             if (root.optString("roots") != rootSignature) return
             val array = root.optJSONArray("games") ?: return
             val restored = (0 until array.length()).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val title = item.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val systemId = item.optString("systemId").takeIf { it in systems } ?: return@mapNotNull null
+                val uriText = item.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 Game(
-                    item.optString("title"),
-                    item.optString("systemId"),
-                    item.optString("systemName"),
-                    Uri.parse(item.optString("uri")),
+                    title,
+                    systemId,
+                    systems[systemId] ?: systemId,
+                    Uri.parse(uriText),
                     item.optString("archiveEntry").takeIf { it.isNotBlank() }
                 )
             }
@@ -380,8 +393,20 @@ class GameLibraryActivity : Activity() {
                     .put("uri", game.uri.toString())
                     .put("archiveEntry", game.archiveEntry ?: ""))
             }
-            val root = JSONObject().put("roots", rootSignature).put("games", array)
-            openFileOutput(CACHE_FILE, MODE_PRIVATE).bufferedWriter().use { it.write(root.toString()) }
+            val root = JSONObject()
+                .put("version", CACHE_VERSION)
+                .put("savedAt", System.currentTimeMillis())
+                .put("roots", rootSignature)
+                .put("games", array)
+            val atomic = AtomicFile(File(filesDir, CACHE_FILE))
+            val output = atomic.startWrite()
+            try {
+                output.write(root.toString().toByteArray(Charsets.UTF_8))
+                atomic.finishWrite(output)
+            } catch (error: Exception) {
+                atomic.failWrite(output)
+                throw error
+            }
         }
     }
 
@@ -631,6 +656,9 @@ class GameLibraryActivity : Activity() {
         private const val REQUEST_SYSTEM_FOLDER = 4202
         private const val KEY_TREE_URI = "rom_tree_uri"
         private const val CACHE_FILE = "rom-library-cache.json"
+        private const val CACHE_VERSION = 2
+        private const val KEY_LAST_SYSTEM = "last_selected_system"
+        private const val KEY_LAST_SEARCH = "last_search_query"
         private fun systemFolderKey(systemId: String) = "rom_tree_$systemId"
         private val ARCHIVE_EXTENSIONS = setOf("zip", "7z", "rar")
         private const val MAX_DEPTH = 10
