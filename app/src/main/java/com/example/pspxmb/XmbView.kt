@@ -7,6 +7,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.content.Intent
 import android.os.BatteryManager
 import java.text.SimpleDateFormat
@@ -23,7 +24,8 @@ data class XmbItem(
     val title: String,
     val subtitle: String = "",
     val packageName: String? = null,
-    val action: String? = null
+    val action: String? = null,
+    val icon: Drawable? = null
 )
 
 data class XmbCategory(val title: String, val symbol: String, val items: List<XmbItem>)
@@ -91,7 +93,8 @@ class XmbView(
                 val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
                 if (packageName == context.packageName) return@mapNotNull null
                 val label = runCatching { info.loadLabel(pm).toString() }.getOrDefault(packageName)
-                XmbItem(label, "Aplicación Android", packageName = packageName, action = "android_app")
+                val icon = runCatching { info.loadIcon(pm) }.getOrNull()
+                XmbItem(label, "Aplicación Android", packageName = packageName, action = "android_app", icon = icon)
             }
             .distinctBy { it.packageName }
             .sortedBy { it.title.lowercase(Locale.ROOT) }
@@ -242,8 +245,15 @@ class XmbView(
             paint.textAlign = Paint.Align.LEFT
             paint.color = if (selected) textColor else 0xCBE4F7FF.toInt()
             paint.textSize = dp(if (selected) if (compact) 16f else 19f else if (compact) 14f else 16f)
-            val left = dp(27f)
-            val maxTextWidth = w-dp(48f)
+            val icon = items[i].icon
+            val iconSize = dp(24f).toInt()
+            val left = if (icon != null) dp(54f) else dp(27f)
+            if (icon != null) {
+                icon.setBounds(dp(18f).toInt(), (centerY-iconSize/2).toInt(),
+                    dp(18f).toInt()+iconSize, (centerY+iconSize/2).toInt())
+                icon.draw(c)
+            }
+            val maxTextWidth = w-left-dp(20f)
             val titleY = if (selected && items[i].subtitle.isNotBlank() && layout.rowHeight >= dp(38f))
                 centerY-dp(if (compact) 3f else 5f) else centerY+paint.textSize*.34f
             drawEllipsized(c, items[i].title, left, titleY, maxTextWidth, paint)
