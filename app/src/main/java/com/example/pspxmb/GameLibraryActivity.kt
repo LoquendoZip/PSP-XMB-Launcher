@@ -541,16 +541,80 @@ class GameLibraryActivity : Activity() {
     private fun showGameInfo(game: Game) {
         val assigned = getSharedPreferences("emulator_links", MODE_PRIVATE)
             .getString(game.systemId, null)
-        val archiveDetails = game.archiveEntry?.let {
-            "\n\nContenedor: ${game.uri.lastPathSegment}\nROM interna: $it\nEl launcher reconoció esta ROM dentro del comprimido. La extracción temporal y apertura directa se añadirán en una etapa posterior."
-        }.orEmpty()
-        val message = if (assigned.isNullOrBlank()) {
-            "Sistema: ${game.systemName}\nNo hay emulador asignado todavía.$archiveDetails"
-        } else {
-            "Sistema: ${game.systemName}\nEmulador asignado: $assigned\n\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador.$archiveDetails"
+        val isArchiveEntry = game.archiveEntry != null
+        val message = buildString {
+            append("Sistema: ${game.systemName}")
+            if (assigned.isNullOrBlank()) {
+                append("\nNo hay emulador asignado todavía.")
+            } else {
+                append("\nEmulador asignado: $assigned")
+            }
+            if (isArchiveEntry) {
+                append("\n\nEsta ROM está dentro de un archivo comprimido.")
+                append("\nLa apertura directa de ROM comprimidas se incorporará en una siguiente etapa.")
+            } else if (!assigned.isNullOrBlank()) {
+                append("\n\nPulsa «Abrir juego» para enviar el archivo al emulador asignado.")
+                append("\nLa compatibilidad depende de que ese emulador acepte archivos externos.")
+            }
         }
-        AlertDialog.Builder(this).setTitle(game.title).setMessage(message)
-            .setPositiveButton("Entendido", null).show()
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle(game.title)
+            .setMessage(message)
+            .setNegativeButton("Cerrar", null)
+
+        when {
+            assigned.isNullOrBlank() -> builder.setPositiveButton("Asignar emulador") { _, _ ->
+                startActivity(Intent(this, EmulatorManagerActivity::class.java))
+            }
+            isArchiveEntry -> builder.setPositiveButton("Entendido", null)
+            else -> builder.setPositiveButton("Abrir juego") { _, _ ->
+                openGameInAssignedEmulator(game, assigned)
+            }
+        }
+        builder.show()
+    }
+
+    private fun openGameInAssignedEmulator(game: Game, packageName: String) {
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(game.uri, "application/octet-stream")
+            setPackage(packageName)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = android.content.ClipData.newUri(
+                contentResolver,
+                game.title,
+                game.uri
+            )
+        }
+
+        try {
+            startActivity(viewIntent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            offerManualEmulatorLaunch(packageName)
+        } catch (_: SecurityException) {
+            offerManualEmulatorLaunch(packageName)
+        } catch (_: Exception) {
+            offerManualEmulatorLaunch(packageName)
+        }
+    }
+
+    private fun offerManualEmulatorLaunch(packageName: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Apertura directa no compatible")
+            .setMessage("Este emulador no aceptó el archivo desde el launcher. Puedes abrir el emulador y cargar el juego desde su propio menú.")
+            .setPositiveButton("Abrir emulador") { _, _ ->
+                val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                if (launchIntent != null) {
+                    runCatching { startActivity(launchIntent) }
+                        .onFailure {
+                            Toast.makeText(this, "No se pudo abrir el emulador.", Toast.LENGTH_LONG).show()
+                        }
+                } else {
+                    Toast.makeText(this, "El emulador ya no está instalado.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     override fun onDestroy() {
