@@ -255,8 +255,10 @@ class GameLibraryActivity : Activity() {
     }
 
     private fun loadSavedFolder() {
-        if (prefs.getString(KEY_TREE_URI, null).isNullOrBlank()) {
-            folderLabel.text = "Carpeta: todavía no seleccionada"
+        val hasMain = !prefs.getString(KEY_TREE_URI, null).isNullOrBlank()
+        val hasSystem = systems.keys.any { !prefs.getString(systemFolderKey(it), null).isNullOrBlank() }
+        if (!hasMain && !hasSystem) {
+            folderLabel.text = "Carpetas: todavía no configuradas"
             updateVisibleGames()
         } else {
             scanSavedFolder()
