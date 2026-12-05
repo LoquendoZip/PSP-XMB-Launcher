@@ -367,20 +367,22 @@ class GameLibraryActivity : Activity() {
                 val name = runCatching { child.name }.getOrNull() ?: continue
                 if (name.startsWith(".")) continue
 
+                val isDirectory = safeIsDirectory(child)
+                val isFile = !isDirectory && safeIsFile(child)
                 when {
-                    safeIsDirectory(child) -> {
+                    isDirectory -> {
                         if (depth < MAX_DEPTH) {
                             val folderSystem = systemFromFolderName(name) ?: inheritedSystem
                             pending.add(Triple(child, depth + 1, folderSystem))
                         }
                     }
-                    safeIsFile(child) -> {
+                    isFile -> {
                         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         val isArchive = extension in ARCHIVE_EXTENSIONS
                         // Los ZIP de Arcade siguen siendo ROM completas para MAME/FBNeo.
                         if (isArchive && !(extension == "zip" && inheritedSystem == "arcade")) {
                             val innerEntries = runCatching {
-                                RomArchiveReader.listEntries(this, child.uri, extension)
+                                RomArchiveReader.listEntries(this, child.uri, extension, "${child.length()}:${child.lastModified()}")
                             }.getOrDefault(emptyList())
 
                             innerEntries.forEach { entryName ->
