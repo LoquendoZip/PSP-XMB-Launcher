@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 class GameLibraryActivity : Activity() {
-    private data class Game(val title: String, val systemId: String, val systemName: String, val uri: Uri)
+    private data class Game(val title: String, val systemId: String, val systemName: String, val uri: Uri, val archiveEntry: String? = null)
     private data class ScanResult(
         val games: List<Game>,
         val visitedEntries: Int,
@@ -37,9 +37,9 @@ class GameLibraryActivity : Activity() {
     private val extensions = mapOf(
         "gb" to setOf("gb"), "gbc" to setOf("gbc"), "gba" to setOf("gba", "agb"),
         "nes" to setOf("nes", "unf", "unif"), "snes" to setOf("sfc", "smc"),
-        "nds" to setOf("nds", "dsi"), "megadrive" to setOf("md", "gen", "smd"),
+        "nds" to setOf("nds", "dsi"), "megadrive" to setOf("md", "gen", "smd", "bin"),
         "arcade" to setOf("zip"), "mastersystem" to setOf("sms"), "gamegear" to setOf("gg"),
-        "ps1" to setOf("cue", "img", "mdf"),
+        "ps1" to setOf("cue", "img", "mdf", "bin"),
         "n64" to setOf("z64", "n64", "v64"), "psp" to setOf("iso", "cso"),
         "dreamcast" to setOf("cdi", "gdi")
     )
@@ -312,7 +312,7 @@ class GameLibraryActivity : Activity() {
                     limitReached = limitReached || result.limitReached
                 }
             }
-            val result = ScanResult(combinedGames.distinctBy { it.uri.toString() }
+            val result = ScanResult(combinedGames.distinctBy { "${it.uri}#${it.archiveEntry.orEmpty()}" }
                 .take(MAX_GAMES), visited, unreadable, limitReached)
             mainHandler.post {
                 if (generation != scanGeneration || isFinishing || isDestroyed) return@post
@@ -376,20 +376,51 @@ class GameLibraryActivity : Activity() {
                     }
                     safeIsFile(child) -> {
                         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                        // Una carpeta reconocida manda; la extensión valida que el archivo corresponda.
-                        val systemId = if (inheritedSystem != null) {
-                            inheritedSystem.takeIf { extension in extensions[it].orEmpty() }
+                        val isArchive = extension in ARCHIVE_EXTENSIONS
+                        // Los ZIP de Arcade siguen siendo ROM completas para MAME/FBNeo.
+                        if (isArchive && !(extension == "zip" && inheritedSystem == "arcade")) {
+                            val innerEntries = runCatching {
+                                RomArchiveReader.listEntries(this, child.uri, extension)
+                            }.getOrDefault(emptyList())
+
+                            innerEntries.forEach { entryName ->
+                                if (games.size >= MAX_GAMES) return@forEach
+                                val innerExtension = entryName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                                val systemId = if (inheritedSystem != null) {
+                                    inheritedSystem.takeIf { innerExtension in extensions[it].orEmpty() }
+                                } else {
+                                    extensions.entries.firstOrNull {
+                                        it.key != "arcade" && innerExtension in it.value
+                                    }?.key
+                                } ?: return@forEach
+
+                                val innerFileName = entryName.substringAfterLast('/')
+                                games.add(
+                                    Game(
+                                        innerFileName.substringBeforeLast('.', innerFileName),
+                                        systemId,
+                                        systems[systemId] ?: systemId,
+                                        child.uri,
+                                        entryName
+                                    )
+                                )
+                            }
                         } else {
-                            extensions.entries.firstOrNull { extension in it.value }?.key
-                        } ?: continue
-                        games.add(
-                            Game(
-                                name.substringBeforeLast('.', name),
-                                systemId,
-                                systems[systemId] ?: systemId,
-                                child.uri
+                            // Una carpeta reconocida manda; la extensión valida el archivo.
+                            val systemId = if (inheritedSystem != null) {
+                                inheritedSystem.takeIf { extension in extensions[it].orEmpty() }
+                            } else {
+                                extensions.entries.firstOrNull { extension in it.value }?.key
+                            } ?: continue
+                            games.add(
+                                Game(
+                                    name.substringBeforeLast('.', name),
+                                    systemId,
+                                    systems[systemId] ?: systemId,
+                                    child.uri
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -455,7 +486,7 @@ class GameLibraryActivity : Activity() {
                 (query.isBlank() || game.title.lowercase(Locale.ROOT).contains(query))
         }
         adapter.clear()
-        adapter.addAll(visibleGames.map { "${it.title}  ·  ${it.systemName}" })
+        adapter.addAll(visibleGames.map { game -> "${if (game.archiveEntry != null) "📦 " else ""}${game.title}  ·  ${game.systemName}" })
         countLabel.text = "${visibleGames.size} de ${allGames.size} juegos"
         emptyLabel.visibility = if (visibleGames.isEmpty()) View.VISIBLE else View.GONE
         gameList.visibility = if (visibleGames.isEmpty()) View.GONE else View.VISIBLE
@@ -487,6 +518,7 @@ class GameLibraryActivity : Activity() {
         private const val REQUEST_SYSTEM_FOLDER = 4202
         private const val KEY_TREE_URI = "rom_tree_uri"
         private fun systemFolderKey(systemId: String) = "rom_tree_$systemId"
+        private val ARCHIVE_EXTENSIONS = setOf("zip", "7z", "rar")
         private const val MAX_DEPTH = 10
         private const val MAX_ENTRIES = 20000
         private const val MAX_GAMES = 3000
