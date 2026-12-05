@@ -27,6 +27,12 @@ jobs:
           path: ~/.android/debug.keystore
           key: psp-xmb-debug-signing-v1
 
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Crear firma de depuración persistente si falta
         run: |
           mkdir -p "$HOME/.android"
@@ -40,12 +46,6 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
-
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
 
       - name: Preparar Android SDK
         uses: android-actions/setup-android@v4
