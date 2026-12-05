@@ -27,4 +27,6 @@ android {
 
 dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("com.github.junrar:junrar:7.6.0")
 }
