@@ -16,6 +16,8 @@ import java.util.Locale
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -68,6 +70,8 @@ class XmbView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var categoryIndex = 5
     private var itemIndex = 0
+    private var categorySlide = 0f
+    private var categoryAnimator: ValueAnimator? = null
     private var downX = 0f
     private var downY = 0f
     private var primary = 0xFF168BEA.toInt()
@@ -195,7 +199,7 @@ class XmbView(
         for (offset in -2..2) {
             val idx = categoryIndex + offset
             if (idx !in categories.indices) continue
-            val x = centerX + offset*gap
+            val x = centerX + (offset+categorySlide)*gap
             val selected = offset == 0
             paint.textAlign = Paint.Align.CENTER
             if (selected) {
@@ -339,9 +343,21 @@ class XmbView(
     override fun performClick(): Boolean { super.performClick(); return true }
 
     private fun moveCategory(delta:Int) {
-        categoryIndex=(categoryIndex+delta).coerceIn(0,categories.lastIndex)
-        itemIndex=0
-        invalidate()
+        val next = (categoryIndex+delta).coerceIn(0,categories.lastIndex)
+        if (next == categoryIndex) return
+        val actualDelta = next-categoryIndex
+        categoryIndex = next
+        itemIndex = 0
+        categoryAnimator?.cancel()
+        categoryAnimator = ValueAnimator.ofFloat(actualDelta.toFloat(), 0f).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                categorySlide = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
     }
 
     private fun moveItem(delta:Int) {
@@ -360,6 +376,11 @@ class XmbView(
             else -> return super.onKeyDown(keyCode,event)
         }
         return true
+    }
+
+    override fun onDetachedFromWindow() {
+        categoryAnimator?.cancel()
+        super.onDetachedFromWindow()
     }
 
     private fun dp(value:Float)=value*resources.displayMetrics.density
