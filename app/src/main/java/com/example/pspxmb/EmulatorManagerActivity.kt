@@ -30,6 +30,8 @@ class EmulatorManagerActivity : Activity() {
     )
 
     private val prefs by lazy { getSharedPreferences("emulator_links", MODE_PRIVATE) }
+    private val folderPrefs by lazy { getSharedPreferences("game_library", MODE_PRIVATE) }
+    private var pendingFolderSystem: String? = null
     private val catalogPrefs by lazy { getSharedPreferences("emulator_catalog", MODE_PRIVATE) }
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var list: LinearLayout
@@ -105,11 +107,21 @@ class EmulatorManagerActivity : Activity() {
             val pkg = prefs.getString(id, null)
             val selected = catalog.firstOrNull { pkg != null && pkg in it.packages }
             val label = selected?.name ?: if (pkg == null) "Sin asignar" else "Emulador no disponible"
-            list.addView(Button(this).apply {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            row.addView(Button(this).apply {
                 text = "$name\n$label"
                 isAllCaps = false
                 setOnClickListener { chooseEmulator(id, name) }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f))
+            val folderSaved = !folderPrefs.getString("rom_tree_$id", null).isNullOrBlank()
+            row.addView(Button(this).apply {
+                text = if (folderSaved) "Carpeta ROM ✓" else "Carpeta ROM"
+                isAllCaps = false
+                setOnClickListener { showFolderOptions(id, name) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         }
         list.addView(sectionTitle("CATÁLOGO COMPLETO: ${catalog.size}"))
@@ -141,6 +153,59 @@ class EmulatorManagerActivity : Activity() {
             list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
         }
+    }
+
+    private fun showFolderOptions(systemId: String, systemName: String) {
+        val saved = folderPrefs.getString("rom_tree_$systemId", null)
+        AlertDialog.Builder(this)
+            .setTitle("Carpeta ROM · $systemName")
+            .setMessage(if (saved.isNullOrBlank())
+                "No hay una carpeta independiente configurada para este sistema."
+            else "Este sistema ya tiene una carpeta independiente guardada.")
+            .setPositiveButton("Elegir carpeta") { _, _ -> chooseSystemRomFolder(systemId) }
+            .setNeutralButton("Quitar carpeta") { _, _ ->
+                folderPrefs.edit().remove("rom_tree_$systemId").apply()
+                refreshList()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun chooseSystemRomFolder(systemId: String) {
+        pendingFolderSystem = systemId
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_ROM_FOLDER)
+    }
+
+    @Deprecated("Compatibilidad con Android API 23+")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_ROM_FOLDER) return
+        if (resultCode != RESULT_OK) {
+            pendingFolderSystem = null
+            return
+        }
+        val uri = data?.data ?: run { pendingFolderSystem = null; return }
+        val systemId = pendingFolderSystem ?: return
+        val readFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if (readFlags == 0) {
+            pendingFolderSystem = null
+            Toast.makeText(this, "Android no concedió permiso de lectura.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            contentResolver.takePersistableUriPermission(uri, readFlags)
+            folderPrefs.edit().putString("rom_tree_$systemId", uri.toString()).apply()
+        }.onSuccess {
+            Toast.makeText(this, "Carpeta de ROM guardada para $systemId.", Toast.LENGTH_SHORT).show()
+            refreshList()
+        }.onFailure {
+            Toast.makeText(this, "No se pudo guardar el permiso de esa carpeta.", Toast.LENGTH_LONG).show()
+        }
+        pendingFolderSystem = null
     }
 
     private fun chooseEmulator(systemId: String, systemName: String) {
@@ -257,6 +322,7 @@ class EmulatorManagerActivity : Activity() {
     }
 
     companion object {
+        private const val REQUEST_ROM_FOLDER = 6202
         private const val CATALOG_URL = "https://raw.githubusercontent.com/LoquendoZip/PSP-XMB-Launcher/main/catalog/emulators.json"
     }
 }
