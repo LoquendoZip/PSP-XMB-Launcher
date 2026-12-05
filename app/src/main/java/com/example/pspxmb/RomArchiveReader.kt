@@ -8,6 +8,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
+import org.json.JSONArray
+import java.security.MessageDigest
 
 /**
  * Lee únicamente el índice de archivos de ZIP, 7Z y RAR.
@@ -18,19 +20,44 @@ internal object RomArchiveReader {
     private const val MAX_ENTRIES = 2000
     private const val MAX_ENTRY_NAME = 1024
 
-    fun listEntries(context: Context, uri: Uri, extension: String): List<String> {
+    fun listEntries(context: Context, uri: Uri, extension: String, fingerprint: String): List<String> {
+        val prefs = context.getSharedPreferences("rom_archive_index", Context.MODE_PRIVATE)
+        val cacheKey = "entries_" + sha256("${uri}|$extension|$fingerprint")
+        prefs.getString(cacheKey, null)?.let { saved ->
+            runCatching {
+                val json = JSONArray(saved)
+                return (0 until json.length()).mapNotNull { index ->
+                    json.optString(index).takeIf { it.isNotBlank() }
+                }
+            }
+        }
+
         val temp = File.createTempFile("rom-index-", ".$extension", context.cacheDir)
         return try {
             copyArchiveToCache(context, uri, temp)
-            when (extension.lowercase()) {
+            val entries = when (extension.lowercase()) {
                 "zip" -> readZip(temp)
                 "7z" -> readSevenZip(temp)
                 "rar" -> readRar(temp)
                 else -> emptyList()
             }
+            // Guarda índices pequeños para que volver a abrir la biblioteca no vuelva
+            // a copiar y analizar el mismo contenedor.
+            val encoded = JSONArray(entries).toString()
+            if (entries.size <= 500 && encoded.length <= 128 * 1024) {
+                val keys = prefs.all.keys.filter { it.startsWith("entries_") }
+                if (keys.size >= 250) prefs.edit().clear().apply()
+                prefs.edit().putString(cacheKey, encoded).apply()
+            }
+            entries
         } finally {
             temp.delete()
         }
+    }
+
+    private fun sha256(value: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun copyArchiveToCache(context: Context, uri: Uri, destination: File) {
