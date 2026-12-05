@@ -495,10 +495,13 @@ class GameLibraryActivity : Activity() {
     private fun showGameInfo(game: Game) {
         val assigned = getSharedPreferences("emulator_links", MODE_PRIVATE)
             .getString(game.systemId, null)
+        val archiveDetails = game.archiveEntry?.let {
+            "\\n\\nContenedor: ${game.uri.lastPathSegment}\\nROM interna: $it\\nEl launcher reconoció esta ROM dentro del comprimido. La extracción temporal y apertura directa se añadirán en una etapa posterior."
+        }.orEmpty()
         val message = if (assigned.isNullOrBlank()) {
-            "Sistema: ${game.systemName}\nNo hay emulador asignado todavía."
+            "Sistema: ${game.systemName}\\nNo hay emulador asignado todavía.$archiveDetails"
         } else {
-            "Sistema: ${game.systemName}\nEmulador asignado: $assigned\n\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador."
+            "Sistema: ${game.systemName}\\nEmulador asignado: $assigned\\n\\nLa apertura directa del archivo llegará en la siguiente etapa, verificando la compatibilidad de cada emulador.$archiveDetails"
         }
         AlertDialog.Builder(this).setTitle(game.title).setMessage(message)
             .setPositiveButton("Entendido", null).show()
