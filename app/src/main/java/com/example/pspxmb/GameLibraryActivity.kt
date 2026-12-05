@@ -39,11 +39,11 @@ class GameLibraryActivity : Activity() {
     private val extensions = mapOf(
         "gb" to setOf("gb"), "gbc" to setOf("gbc"), "gba" to setOf("gba", "agb"),
         "nes" to setOf("nes", "unf", "unif"), "snes" to setOf("sfc", "smc"),
-        "nds" to setOf("nds", "dsi"), "megadrive" to setOf("md", "gen", "smd", "bin"),
+        "nds" to setOf("nds", "dsi"), "megadrive" to setOf("md", "gen", "smd"),
         "arcade" to setOf("zip"), "mastersystem" to setOf("sms"), "gamegear" to setOf("gg"),
-        "ps1" to setOf("cue", "img", "mdf", "bin"),
-        "n64" to setOf("z64", "n64", "v64"), "psp" to setOf("iso", "cso"),
-        "dreamcast" to setOf("cdi", "gdi")
+        "ps1" to setOf("cue", "img", "mdf", "iso", "chd"),
+        "n64" to setOf("z64", "n64", "v64"), "psp" to setOf("iso", "cso", "pbp"),
+        "dreamcast" to setOf("cdi", "gdi", "chd")
     )
 
     private val prefs by lazy { getSharedPreferences("game_library", MODE_PRIVATE) }
@@ -292,8 +292,9 @@ class GameLibraryActivity : Activity() {
         progressBar.visibility = View.VISIBLE
         chooseButton.isEnabled = false
         rescanButton.isEnabled = false
-        folderLabel.text = "Carpeta: preparando búsqueda..."
-        countLabel.text = "Analizando archivos en segundo plano..."
+        val showingCachedGames = allGames.isNotEmpty()
+        folderLabel.text = if (showingCachedGames) "Biblioteca guardada · actualizando..." else "Carpeta: preparando búsqueda..."
+        countLabel.text = if (showingCachedGames) "${allGames.size} juegos guardados · comprobando cambios..." else "Analizando archivos en segundo plano..."
         emptyLabel.visibility = View.GONE
 
         scanTask = scanExecutor.submit {
