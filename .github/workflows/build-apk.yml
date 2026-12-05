@@ -17,6 +17,12 @@ jobs:
       - name: Descargar código
         uses: actions/checkout@v4
 
+      - name: Configurar firma de depuración persistente
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: psp-xmb-debug-signing-v1
+
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
@@ -45,7 +51,7 @@ jobs:
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: PSP-XMB-Launcher-0.3.2-debug
+          name: PSP-XMB-Launcher-0.3.3-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
