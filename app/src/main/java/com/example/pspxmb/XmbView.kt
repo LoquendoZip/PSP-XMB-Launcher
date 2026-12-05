@@ -7,6 +7,11 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import android.content.Intent
+import android.os.BatteryManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -27,7 +32,7 @@ class XmbView(
     context: Context,
     private val onItemSelected: (XmbItem) -> Unit
 ) : View(context) {
-    private val categories = listOf(
+    private val categories = mutableListOf(
         XmbCategory("Usuario", "●", listOf(XmbItem("Perfil", "Perfil local", action = "configure"))),
         XmbCategory("Ajustes", "⚙", listOf(
             XmbItem("Ajustes del sistema", "Abrir configuración de Android", action = "settings"),
@@ -54,7 +59,8 @@ class XmbView(
             XmbItem("PlayStation Portable", "PSP · Abrir emulador asignado", packageName = "psp", action = "launch_system"),
             XmbItem("Dreamcast", "Abrir emulador asignado", packageName = "dreamcast", action = "launch_system")
         )),
-        XmbCategory("Internet", "◎", listOf(XmbItem("Navegador", "Disponible próximamente", action = "configure")))
+        XmbCategory("Internet", "◎", listOf(XmbItem("Navegador", "Disponible próximamente", action = "configure"))),
+        XmbCategory("Aplicaciones", "▣", loadAndroidApps())
     )
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -75,6 +81,28 @@ class XmbView(
         val visibleCount: Int,
         val firstIndex: Int
     )
+
+    private fun loadAndroidApps(): List<XmbItem> {
+        val pm = context.packageManager
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return runCatching { pm.queryIntentActivities(launcherIntent, 0) }
+            .getOrDefault(emptyList())
+            .mapNotNull { info ->
+                val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (packageName == context.packageName) return@mapNotNull null
+                val label = runCatching { info.loadLabel(pm).toString() }.getOrDefault(packageName)
+                XmbItem(label, "Aplicación Android", packageName = packageName, action = "android_app")
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.title.lowercase(Locale.ROOT) }
+    }
+
+    fun refreshAndroidApps() {
+        val index = categories.indexOfFirst { it.title == "Aplicaciones" }
+        val updated = XmbCategory("Aplicaciones", "▣", loadAndroidApps())
+        if (index >= 0) categories[index] = updated else categories.add(updated)
+        invalidate()
+    }
 
     fun setTheme(primary: Int, secondary: Int, text: Int, background: Bitmap?, staticBackground: Boolean) {
         this.primary = primary
@@ -140,10 +168,20 @@ class XmbView(
     }
 
     private fun drawStatus(c: Canvas, w: Float, h: Float) {
-        paint.color = textColor
-        paint.textSize = dp(if (h < dp(430f)) 10f else 12f)
+        val compact = h < dp(430f)
+        paint.textSize = dp(if (compact) 10f else 12f)
+        paint.color = 0xE6FFFFFF.toInt()
+        paint.textAlign = Paint.Align.LEFT
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val battery = (context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager)
+            ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            ?.takeIf { it in 0..100 }?.let { "$it%" } ?: "--"
+        c.drawText("$time   ·   $battery", dp(14f), dp(22f), paint)
         paint.textAlign = Paint.Align.RIGHT
-        c.drawText("LANZADOR XMB  •  ANDROID", w-dp(14f), dp(22f), paint)
+        c.drawText("PSP XMB", w-dp(14f), dp(22f), paint)
+        paint.color = 0x55FFFFFF
+        c.drawRect(dp(14f), dp(30f), w-dp(14f), dp(31f), paint)
+        postInvalidateDelayed(1000L)
     }
 
     private fun drawCategories(c: Canvas, w: Float, h: Float) {
@@ -157,6 +195,16 @@ class XmbView(
             val x = centerX + offset*gap
             val selected = offset == 0
             paint.textAlign = Paint.Align.CENTER
+            if (selected) {
+                paint.style = Paint.Style.FILL
+                paint.color = 0x334FC7FF
+                c.drawCircle(x, startY-dp(10f), dp(27f), paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(1.2f)
+                paint.color = 0xAA9DEBFF.toInt()
+                c.drawCircle(x, startY-dp(10f), dp(27f), paint)
+                paint.style = Paint.Style.FILL
+            }
             paint.color = if (selected) textColor else 0x99D9EEFF.toInt()
             paint.textSize = dp(if (selected) if (compact) 29f else 35f else if (compact) 23f else 27f)
             c.drawText(categories[idx].symbol, x, startY, paint)
