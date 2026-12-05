@@ -97,7 +97,7 @@ internal object RomArchiveReader {
     private fun addSafeName(target: MutableList<String>, name: String?) {
         if (name.isNullOrBlank() || name.length > MAX_ENTRY_NAME) return
         // Evita rutas absolutas y segmentos de navegación dentro del archivo.
-        val normalized = name.replace('\\\\', '/')
+        val normalized = name.replace('\\', '/')
         if (normalized.startsWith("/") || normalized.split('/').any { it == ".." }) return
         target.add(normalized)
     }
