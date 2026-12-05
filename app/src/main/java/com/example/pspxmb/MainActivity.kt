@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::themes.isInitialized && ::sounds.isInitialized && ::xmbView.isInitialized) {
+            xmbView.refreshAndroidApps()
             applyActiveTheme()
         }
     }
