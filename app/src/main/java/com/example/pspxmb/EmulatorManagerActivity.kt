@@ -57,7 +57,7 @@ class EmulatorManagerActivity : Activity() {
             setTextColor(-1)
         })
         root.addView(TextView(this).apply {
-            text = "Catálogo de emuladores Android. Solo se detectan aplicaciones incluidas en el catálogo; las apps normales no aparecerán."
+            text = "Catálogo de emuladores Android. Las aplicaciones normales se muestran por separado en la categoría Aplicaciones del XMB."
             textSize = 13f
             setTextColor(0xFFCADCF2.toInt())
             setPadding(0, dp(6), 0, dp(8))
