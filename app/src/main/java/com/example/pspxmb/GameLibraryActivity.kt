@@ -59,7 +59,9 @@ class GameLibraryActivity : Activity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var chooseButton: Button
     private lateinit var rescanButton: Button
+    private lateinit var foldersButton: Button
     private lateinit var adapter: ArrayAdapter<String>
+    private var pendingSystemFolder: String? = null
 
     private var allGames: List<Game> = emptyList()
     private var visibleGames: List<Game> = emptyList()
@@ -105,6 +107,13 @@ class GameLibraryActivity : Activity() {
         }
         buttons.addView(rescanButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(buttons)
+
+        foldersButton = Button(this).apply {
+            text = "Carpetas independientes por sistema"
+            isAllCaps = false
+            setOnClickListener { showSystemFolderSettings() }
+        }
+        root.addView(foldersButton)
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
@@ -175,6 +184,7 @@ class GameLibraryActivity : Activity() {
     }
 
     private fun chooseFolder() {
+        pendingSystemFolder = null
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -182,10 +192,44 @@ class GameLibraryActivity : Activity() {
         startActivityForResult(intent, REQUEST_FOLDER)
     }
 
+    private fun showSystemFolderSettings() {
+        val labels = systems.map { (id, name) ->
+            val saved = prefs.getString(systemFolderKey(id), null)
+            "$name — " + if (saved.isNullOrBlank()) "Sin carpeta propia" else "Carpeta configurada"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Carpetas ROM por sistema")
+            .setItems(labels) { _, which ->
+                val systemId = systems.keys.elementAtOrNull(which) ?: return@setItems
+                AlertDialog.Builder(this)
+                    .setTitle(systems[systemId])
+                    .setMessage("Selecciona una carpeta exclusiva para este sistema. Sus ROM se añadirán a la biblioteca junto con las de la carpeta principal.")
+                    .setPositiveButton("Elegir carpeta") { _, _ -> chooseSystemFolder(systemId) }
+                    .setNeutralButton("Quitar carpeta") { _, _ ->
+                        prefs.edit().remove(systemFolderKey(systemId)).apply()
+                        scanSavedFolder()
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }.setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun chooseSystemFolder(systemId: String) {
+        pendingSystemFolder = systemId
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_SYSTEM_FOLDER)
+    }
+
     @Deprecated("Compatibilidad con Android API 23+")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_FOLDER || resultCode != RESULT_OK) return
+        if (requestCode !in listOf(REQUEST_FOLDER, REQUEST_SYSTEM_FOLDER) || resultCode != RESULT_OK) {
+            if (requestCode == REQUEST_SYSTEM_FOLDER) pendingSystemFolder = null
+            return
+        }
         val uri = data?.data ?: return
         val readFlag = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
         if (readFlag == 0) {
@@ -194,7 +238,14 @@ class GameLibraryActivity : Activity() {
         }
         try {
             contentResolver.takePersistableUriPermission(uri, readFlag)
-            prefs.edit().putString(KEY_TREE_URI, uri.toString()).apply()
+            val systemId = pendingSystemFolder
+            if (requestCode == REQUEST_SYSTEM_FOLDER && systemId != null) {
+                prefs.edit().putString(systemFolderKey(systemId), uri.toString()).apply()
+                pendingSystemFolder = null
+                Toast.makeText(this, "Carpeta de ${systems[systemId]} guardada.", Toast.LENGTH_SHORT).show()
+            } else {
+                prefs.edit().putString(KEY_TREE_URI, uri.toString()).apply()
+            }
             scanSavedFolder()
         } catch (_: SecurityException) {
             Toast.makeText(this, "Android no permitió conservar el acceso a esa carpeta.", Toast.LENGTH_LONG).show()
@@ -213,15 +264,20 @@ class GameLibraryActivity : Activity() {
     }
 
     private fun scanSavedFolder() {
-        val saved = prefs.getString(KEY_TREE_URI, null)
-        if (saved.isNullOrBlank()) {
-            Toast.makeText(this, "Primero selecciona tu carpeta ROMs.", Toast.LENGTH_SHORT).show()
-            return
+        val roots = mutableListOf<Pair<Uri, String?>>()
+        prefs.getString(KEY_TREE_URI, null)?.takeIf { it.isNotBlank() }?.let {
+            runCatching { Uri.parse(it) }.getOrNull()?.let { uri -> roots.add(uri to null) }
         }
-
-        val treeUri = runCatching { Uri.parse(saved) }.getOrNull()
-        if (treeUri == null) {
-            showFolderError("La ubicación guardada no es válida. Selecciona la carpeta otra vez.")
+        systems.keys.forEach { systemId ->
+            prefs.getString(systemFolderKey(systemId), null)?.takeIf { it.isNotBlank() }?.let {
+                runCatching { Uri.parse(it) }.getOrNull()?.let { uri -> roots.add(uri to systemId) }
+            }
+        }
+        val uniqueRoots = roots.distinctBy { it.first.toString() }
+        if (uniqueRoots.isEmpty()) {
+            folderLabel.text = "Carpetas: todavía no configuradas"
+            Toast.makeText(this, "Selecciona una carpeta principal o una carpeta independiente por sistema.", Toast.LENGTH_LONG).show()
+            updateVisibleGames()
             return
         }
 
@@ -235,26 +291,39 @@ class GameLibraryActivity : Activity() {
         emptyLabel.visibility = View.GONE
 
         scanTask = scanExecutor.submit {
-            val root = runCatching { DocumentFile.fromTreeUri(this, treeUri) }.getOrNull()
-            if (root == null || !safeIsDirectory(root) || !safeCanRead(root)) {
-                mainHandler.post {
-                    if (generation == scanGeneration && !isFinishing) {
-                        finishScanUi()
-                        showFolderError("No se pudo acceder a esa carpeta. Comprueba el permiso y selecciónala de nuevo.")
-                    }
+            val combinedGames = mutableListOf<Game>()
+            var visited = 0
+            var unreadable = 0
+            var limitReached = false
+            var readableRoots = 0
+            uniqueRoots.forEach { (treeUri, forcedSystem) ->
+                if (Thread.currentThread().isInterrupted) return@forEach
+                val root = runCatching { DocumentFile.fromTreeUri(this, treeUri) }.getOrNull()
+                if (root == null || !safeIsDirectory(root) || !safeCanRead(root)) {
+                    unreadable++
+                } else {
+                    readableRoots++
+                    val result = scanTree(root, forcedSystem)
+                    combinedGames.addAll(result.games)
+                    visited += result.visitedEntries
+                    unreadable += result.unreadableFolders
+                    limitReached = limitReached || result.limitReached
                 }
-                return@submit
             }
-
-            val folderName = runCatching { root.name }.getOrNull() ?: "ROMs"
-            val result = scanTree(root)
-
+            val result = ScanResult(combinedGames.distinctBy { it.uri.toString() }
+                .take(MAX_GAMES), visited, unreadable, limitReached)
             mainHandler.post {
                 if (generation != scanGeneration || isFinishing || isDestroyed) return@post
+                if (readableRoots == 0) {
+                    finishScanUi()
+                    showFolderError("No se pudo acceder a ninguna carpeta guardada. Comprueba los permisos y vuelve a seleccionarlas.")
+                    return@post
+                }
                 allGames = result.games.sortedWith(
                     compareBy<Game> { it.systemName }.thenBy { it.title.lowercase(Locale.ROOT) }
                 )
-                folderLabel.text = "Carpeta: $folderName"
+                val mainName = uniqueRoots.firstOrNull { it.second == null }?.first?.lastPathSegment
+                folderLabel.text = if (mainName != null) "Principal: ${mainName.substringAfterLast('/')}" else "Carpetas independientes: ${uniqueRoots.size}"
                 finishScanUi()
                 updateVisibleGames()
 
@@ -270,11 +339,11 @@ class GameLibraryActivity : Activity() {
         }
     }
 
-    private fun scanTree(root: DocumentFile): ScanResult {
+    private fun scanTree(root: DocumentFile, forcedSystem: String? = null): ScanResult {
         val games = mutableListOf<Game>()
-        // El sistema se hereda desde la carpeta reconocida más cercana.
+        // Una carpeta configurada por consola tiene prioridad sobre el nombre de la carpeta.
         val pending = ArrayDeque<Triple<DocumentFile, Int, String?>>()
-        pending.add(Triple(root, 0, systemFromFolderName(runCatching { root.name }.getOrNull())))
+        pending.add(Triple(root, 0, forcedSystem ?: systemFromFolderName(runCatching { root.name }.getOrNull())))
         var visited = 0
         var unreadable = 0
 
@@ -413,7 +482,9 @@ class GameLibraryActivity : Activity() {
 
     companion object {
         private const val REQUEST_FOLDER = 4201
+        private const val REQUEST_SYSTEM_FOLDER = 4202
         private const val KEY_TREE_URI = "rom_tree_uri"
+        private fun systemFolderKey(systemId: String) = "rom_tree_$systemId"
         private const val MAX_DEPTH = 10
         private const val MAX_ENTRIES = 20000
         private const val MAX_GAMES = 3000
