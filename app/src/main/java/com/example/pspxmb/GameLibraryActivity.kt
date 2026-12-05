@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.documentfile.provider.DocumentFile
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -276,6 +278,8 @@ class GameLibraryActivity : Activity() {
             }
         }
         val uniqueRoots = roots.distinctBy { it.first.toString() }
+        val rootSignature = uniqueRoots.joinToString("|") { "${it.first}#${it.second.orEmpty()}" }
+        loadCachedIndex(rootSignature)
         if (uniqueRoots.isEmpty()) {
             folderLabel.text = "Carpetas: todavía no configuradas"
             Toast.makeText(this, "Selecciona una carpeta principal o una carpeta independiente por sistema.", Toast.LENGTH_LONG).show()
@@ -324,6 +328,7 @@ class GameLibraryActivity : Activity() {
                 allGames = result.games.sortedWith(
                     compareBy<Game> { it.systemName }.thenBy { it.title.lowercase(Locale.ROOT) }
                 )
+                saveCachedIndex(rootSignature, allGames)
                 val mainName = uniqueRoots.firstOrNull { it.second == null }?.first?.lastPathSegment
                 folderLabel.text = if (mainName != null) "Principal: ${mainName.substringAfterLast('/')}" else "Carpetas independientes: ${uniqueRoots.size}"
                 finishScanUi()
@@ -338,6 +343,44 @@ class GameLibraryActivity : Activity() {
                 }
                 Toast.makeText(this, summary, Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    private fun loadCachedIndex(rootSignature: String) {
+        runCatching {
+            val cached = openFileInput(CACHE_FILE).bufferedReader().use { it.readText() }
+            val root = JSONObject(cached)
+            if (root.optString("roots") != rootSignature) return
+            val array = root.optJSONArray("games") ?: return
+            val restored = (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                Game(
+                    item.optString("title"),
+                    item.optString("systemId"),
+                    item.optString("systemName"),
+                    Uri.parse(item.optString("uri")),
+                    item.optString("archiveEntry").takeIf { it.isNotBlank() }
+                )
+            }
+            allGames = restored
+            folderLabel.text = "Biblioteca guardada · actualizando..."
+            updateVisibleGames()
+        }
+    }
+
+    private fun saveCachedIndex(rootSignature: String, games: List<Game>) {
+        runCatching {
+            val array = JSONArray()
+            games.forEach { game ->
+                array.put(JSONObject()
+                    .put("title", game.title)
+                    .put("systemId", game.systemId)
+                    .put("systemName", game.systemName)
+                    .put("uri", game.uri.toString())
+                    .put("archiveEntry", game.archiveEntry ?: ""))
+            }
+            val root = JSONObject().put("roots", rootSignature).put("games", array)
+            openFileOutput(CACHE_FILE, MODE_PRIVATE).bufferedWriter().use { it.write(root.toString()) }
         }
     }
 
@@ -522,6 +565,7 @@ class GameLibraryActivity : Activity() {
         private const val REQUEST_FOLDER = 4201
         private const val REQUEST_SYSTEM_FOLDER = 4202
         private const val KEY_TREE_URI = "rom_tree_uri"
+        private const val CACHE_FILE = "rom-library-cache.json"
         private fun systemFolderKey(systemId: String) = "rom_tree_$systemId"
         private val ARCHIVE_EXTENSIONS = setOf("zip", "7z", "rar")
         private const val MAX_DEPTH = 10
