@@ -1,15 +1,310 @@
 {
-  "catalogVersion": 1,
+  "catalogVersion": 2,
   "updatedAt": "2026-12-04",
   "emulators": [
-    {"id":"ppsspp","name":"PPSSPP","developer":"Henrik Rydgård","packages":["org.ppsspp.ppsspp"],"systems":["psp"],"formats":["ISO","CSO"],"playStore":"https://play.google.com/store/apps/details?id=org.ppsspp.ppsspp","source":"Google Play","notes":"Emulador dedicado de PSP."},
-    {"id":"lemuroid","name":"Lemuroid","developer":"Filippo Scognamiglio","packages":["com.swordfish.lemuroid"],"systems":["gb","gbc","gba","nes","snes","megadrive","mastersystem","gamegear","n64","ps1","psp","arcade","nds"],"formats":["Varios formatos según sistema"],"playStore":"https://play.google.com/store/apps/details?id=com.swordfish.lemuroid","source":"Google Play / F-Droid","notes":"Emulador multisistema; el rendimiento depende del dispositivo y del sistema."},
-    {"id":"flycast","name":"Flycast","developer":"Flyinghead","packages":["com.flycast.emulator"],"systems":["dreamcast","arcade"],"formats":["CDI","GDI"],"playStore":"https://play.google.com/store/apps/details?id=com.flycast.emulator","source":"Google Play / GitHub","notes":"Dreamcast, Naomi y sistemas arcade compatibles."},
-    {"id":"redream","name":"redream","developer":"Recompiled LLC","packages":["io.recompiled.redream"],"systems":["dreamcast"],"formats":["BIN/CUE","CHD (según versión)"],"playStore":"https://play.google.com/store/apps/details?id=io.recompiled.redream","source":"Google Play","notes":"Emulador dedicado de Dreamcast."},
-    {"id":"duckstation","name":"DuckStation","developer":"Stenzek","packages":["com.github.stenzek.duckstation"],"systems":["ps1"],"formats":["CUE","ISO","IMG","CHD","PBP sin cifrar"],"playStore":"https://play.google.com/store/apps/details?id=com.github.stenzek.duckstation","source":"Google Play / GitHub","notes":"Emulador de PlayStation; requiere BIOS obtenida legalmente."},
-    {"id":"m64plusfz","name":"M64Plus FZ Emulator","developer":"Francisco Zurita","packages":["org.mupen64plusae.v3.fzurita"],"systems":["n64"],"formats":["N64","Z64","V64"],"playStore":"https://play.google.com/store/apps/details?id=org.mupen64plusae.v3.fzurita","source":"Google Play","notes":"Emulador de Nintendo 64."},
-    {"id":"snes9xex","name":"Snes9x EX+","developer":"Robert Broglia","packages":["com.explusalpha.Snes9xPlus"],"systems":["snes"],"formats":["SFC","SMC","ZIP"],"playStore":"https://play.google.com/store/apps/details?id=com.explusalpha.Snes9xPlus","source":"Google Play","notes":"Emulador dedicado de Super Nintendo."},
-    {"id":"retroarchplus","name":"RetroArch Plus","developer":"Libretro","packages":["com.retroarch.aarch64"],"systems":["gb","gbc","gba","nes","snes","nds","megadrive","arcade","mastersystem","gamegear","ps1","n64","psp","dreamcast"],"formats":["Depende del núcleo instalado"],"playStore":"https://play.google.com/store/apps/details?id=com.retroarch.aarch64","source":"Google Play","notes":"Versión Plus para dispositivos Android de 64 bits; no es compatible con todos los teléfonos."},
-    {"id":"drastic","name":"DraStic (versión clásica)","developer":"Exophase","packages":["com.dsemu.drastic"],"systems":["nds"],"formats":["NDS"],"playStore":"https://play.google.com/store/apps/details?id=com.dsemu.drastic","source":"Ficha histórica de Google Play","notes":"Versión clásica; la disponibilidad de la ficha puede variar. No confundir con aplicaciones de nombre parecido."}
+    {
+      "id": "ppsspp",
+      "name": "PPSSPP",
+      "developer": "Henrik Rydgård",
+      "packages": [
+        "org.ppsspp.ppsspp"
+      ],
+      "systems": [
+        "psp"
+      ],
+      "formats": [
+        "ISO",
+        "CSO"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=org.ppsspp.ppsspp",
+      "source": "Google Play",
+      "notes": "Emulador dedicado de PSP."
+    },
+    {
+      "id": "lemuroid",
+      "name": "Lemuroid",
+      "developer": "Filippo Scognamiglio",
+      "packages": [
+        "com.swordfish.lemuroid"
+      ],
+      "systems": [
+        "gb",
+        "gbc",
+        "gba",
+        "nes",
+        "snes",
+        "megadrive",
+        "mastersystem",
+        "gamegear",
+        "n64",
+        "ps1",
+        "psp",
+        "arcade",
+        "nds"
+      ],
+      "formats": [
+        "Varios formatos según sistema"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.swordfish.lemuroid",
+      "source": "Google Play / F-Droid",
+      "notes": "Multisistema. La ficha de F-Droid publica armeabi-v7a y declara soporte para ROM comprimidas en ZIP."
+    },
+    {
+      "id": "flycast",
+      "name": "Flycast",
+      "developer": "Flyinghead",
+      "packages": [
+        "com.flycast.emulator"
+      ],
+      "systems": [
+        "dreamcast",
+        "arcade"
+      ],
+      "formats": [
+        "CDI",
+        "GDI"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.flycast.emulator",
+      "source": "Google Play / GitHub",
+      "notes": "Dreamcast, Naomi y sistemas arcade compatibles."
+    },
+    {
+      "id": "redream",
+      "name": "redream",
+      "developer": "Recompiled LLC",
+      "packages": [
+        "io.recompiled.redream"
+      ],
+      "systems": [
+        "dreamcast"
+      ],
+      "formats": [
+        "BIN/CUE",
+        "CHD (según versión)"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=io.recompiled.redream",
+      "source": "Google Play",
+      "notes": "Emulador dedicado de Dreamcast."
+    },
+    {
+      "id": "duckstation",
+      "name": "DuckStation",
+      "developer": "Stenzek",
+      "packages": [
+        "com.github.stenzek.duckstation"
+      ],
+      "systems": [
+        "ps1"
+      ],
+      "formats": [
+        "CUE",
+        "ISO",
+        "IMG",
+        "CHD",
+        "PBP sin cifrar"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.github.stenzek.duckstation",
+      "source": "Google Play / GitHub",
+      "notes": "Emulador de PlayStation; requiere BIOS obtenida legalmente."
+    },
+    {
+      "id": "m64plusfz",
+      "name": "M64Plus FZ Emulator",
+      "developer": "Francisco Zurita",
+      "packages": [
+        "org.mupen64plusae.v3.fzurita"
+      ],
+      "systems": [
+        "n64"
+      ],
+      "formats": [
+        "N64",
+        "Z64",
+        "V64"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=org.mupen64plusae.v3.fzurita",
+      "source": "Google Play",
+      "notes": "Emulador de Nintendo 64."
+    },
+    {
+      "id": "snes9xex",
+      "name": "Snes9x EX+",
+      "developer": "Robert Broglia",
+      "packages": [
+        "com.explusalpha.Snes9xPlus"
+      ],
+      "systems": [
+        "snes"
+      ],
+      "formats": [
+        "SFC",
+        "SMC",
+        "ZIP"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.explusalpha.Snes9xPlus",
+      "source": "Google Play",
+      "notes": "Emulador dedicado de Super Nintendo."
+    },
+    {
+      "id": "retroarchplus",
+      "name": "RetroArch Plus",
+      "developer": "Libretro",
+      "packages": [
+        "com.retroarch.aarch64"
+      ],
+      "systems": [
+        "gb",
+        "gbc",
+        "gba",
+        "nes",
+        "snes",
+        "nds",
+        "megadrive",
+        "arcade",
+        "mastersystem",
+        "gamegear",
+        "ps1",
+        "n64",
+        "psp",
+        "dreamcast"
+      ],
+      "formats": [
+        "Depende del núcleo instalado"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.retroarch.aarch64",
+      "source": "Google Play",
+      "notes": "Versión Plus orientada a dispositivos Android de 64 bits; no confundir con RetroArch 32 bits."
+    },
+    {
+      "id": "drastic",
+      "name": "DraStic (versión clásica)",
+      "developer": "Exophase",
+      "packages": [
+        "com.dsemu.drastic"
+      ],
+      "systems": [
+        "nds"
+      ],
+      "formats": [
+        "NDS"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.dsemu.drastic",
+      "source": "Ficha histórica de Google Play",
+      "notes": "Versión clásica; la disponibilidad de la ficha puede variar. No confundir con aplicaciones de nombre parecido."
+    },
+    {
+      "id": "retroarch32",
+      "name": "RetroArch (32 bits)",
+      "developer": "Libretro",
+      "packages": [
+        "com.retroarch"
+      ],
+      "systems": [
+        "gb",
+        "gbc",
+        "gba",
+        "nes",
+        "snes",
+        "nds",
+        "megadrive",
+        "arcade",
+        "mastersystem",
+        "gamegear",
+        "ps1",
+        "n64",
+        "dreamcast"
+      ],
+      "formats": [
+        "Depende de los núcleos instalados"
+      ],
+      "playStore": "https://f-droid.org/packages/com.retroarch/",
+      "source": "F-Droid / Libretro",
+      "notes": "La ficha de F-Droid publica variantes armeabi-v7a y arm64-v8a. La compatibilidad de cada consola depende del núcleo instalado."
+    },
+    {
+      "id": "nesemu",
+      "name": "NES.emu",
+      "developer": "Robert Broglia",
+      "packages": [
+        "com.explusalpha.NesEmu"
+      ],
+      "systems": [
+        "nes"
+      ],
+      "formats": [
+        "NES",
+        "UNF",
+        "ZIP",
+        "RAR",
+        "7Z"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.explusalpha.NesEmu",
+      "source": "Google Play / GitHub del desarrollador",
+      "notes": "Emulador dedicado de NES. La ficha indica compatibilidad con ROM comprimidas en ZIP, RAR y 7Z."
+    },
+    {
+      "id": "mdemu",
+      "name": "MD.emu",
+      "developer": "Robert Broglia",
+      "packages": [
+        "com.explusalpha.MdEmu"
+      ],
+      "systems": [
+        "megadrive",
+        "mastersystem"
+      ],
+      "formats": [
+        "BIN",
+        "SMD",
+        "GEN",
+        "SMS",
+        "ZIP",
+        "RAR",
+        "7Z"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.explusalpha.MdEmu",
+      "source": "Google Play / GitHub del desarrollador",
+      "notes": "Mega Drive/Genesis y Master System. La ficha indica soporte ZIP, RAR y 7Z."
+    },
+    {
+      "id": "gbcemu",
+      "name": "GBC.emu",
+      "developer": "Robert Broglia",
+      "packages": [
+        "com.explusalpha.GbcEmu"
+      ],
+      "systems": [
+        "gb",
+        "gbc"
+      ],
+      "formats": [
+        "GB",
+        "GBC",
+        "ZIP",
+        "RAR",
+        "7Z"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.explusalpha.GbcEmu",
+      "source": "Google Play / GitHub del desarrollador",
+      "notes": "Game Boy y Game Boy Color. La ficha indica soporte ZIP, RAR y 7Z."
+    },
+    {
+      "id": "gbaemu",
+      "name": "GBA.emu",
+      "developer": "Robert Broglia",
+      "packages": [
+        "com.explusalpha.GbaEmu"
+      ],
+      "systems": [
+        "gba"
+      ],
+      "formats": [
+        "GBA",
+        "ZIP"
+      ],
+      "playStore": "https://play.google.com/store/apps/details?id=com.explusalpha.GbaEmu",
+      "source": "Google Play / GitHub del desarrollador",
+      "notes": "Emulador dedicado de Game Boy Advance. Verificar compatibilidad de arquitectura y formatos con la versión instalada."
+    }
   ]
 }
